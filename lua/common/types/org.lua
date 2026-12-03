@@ -1,0 +1,13 @@
+---@class VnixOrg
+---@field keywords string[]
+---@field sorts string[]
+---@field last_known_clock OrgApiHeadline?
+---@field last_known_capture OrgApiHeadline?
+---@field orgfiles string
+---@field notes_file_name string
+---@field checkin_task string
+---@field breaks_file string
+---@field break_types string[]
+---@field exports_dir string
+---@field exports? OrgSummaryExport[]
+---@field cancel_autocheck { in?: boolean, out?: boolean }

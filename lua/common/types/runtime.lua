@@ -1,0 +1,48 @@
+---@class VnixWorkspaceRuntime: VnixWorkspace
+---@field cwd? string
+---@field id string
+---@field domain string
+---@field tabs VnixTabRuntime[]
+---@field lazy_loaded boolean?
+
+---@class VnixTabRuntime: VnixTab
+---@field cwd? string
+---@field id number wezterm id
+---@field domain string
+---@field workspace string
+---@field idx number 0 based index
+---@field pane VnixPaneRuntime root pane
+---@field lazy_loaded boolean?
+
+---@class VnixPaneRuntime: VnixPane
+---@field cwd? string
+---@field args? string[]
+---@field right? VnixPaneRuntime
+---@field bottom? VnixPaneRuntime
+---@field left? VnixPaneRuntime
+---@field top? VnixPaneRuntime
+---@field id number wezterm id
+---@field idx number 0 based index
+---@field domain string
+---@field workspace string name of the workspace
+---@field tab string name of the tab
+---@field tab_id number wezterm id
+---@field tab_idx number tab index (0-based)
+
+---@alias VnixFocus table<string, VnixPaneRuntime?>
+---@alias VnixLazyStatus '' | 'workspace' | 'tab' | 'loaded'
+
+---@class VnixPaneFlat
+---@field pane_id number
+---@field pane_idx number
+---@field pane_name string
+---@field tab_id number
+---@field tab_idx number
+---@field tab_name string
+---@field domain string
+---@field workspace string
+---@field recency integer
+---@field cwd? string
+---@field meta? table<string, unknown>
+---@field lazy_status? VnixLazyStatus
+---@alias VnixPanesFlat VnixPaneFlat[]

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://raw.githubusercontent.com/sumneko/vscode-lua/master/setting/schema.json",
+  "runtime": {
+    "version": "LuaJIT",
+    "path": [
+      "./lua/?.lua",
+      "./lua/?/init.lua"
+    ]
+  },
+  "workspace": {
+    "library": [
+      "${env:LDX_LOCAL____ORGONOMICS_LUA}",
+      "${env:LDX_LOCAL____YALMS_LUA}",
+      "${env:LDX_LUV_LIBRARY}",
+      "${env:LDX_VIMPLUGINS_ORGMODE}",
+      "${env:LDX_VIMPLUGINS_SNACKS_NVIM}",
+      "${env:LDX_VIM_RUNTIME}",
+      "${env:LDX_WEZTERM_LUA_TYPES}"
+    ]
+  },
+  "diagnostics": {
+    "globals": [
+      "utf8"
+    ]
+  }
+}

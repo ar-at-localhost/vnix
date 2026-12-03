@@ -1,0 +1,513 @@
+diff --git a/config/src/lib.rs b/config/src/lib.rs
+index 802059c4f..a168a9909 100644
+--- a/config/src/lib.rs
++++ b/config/src/lib.rs
+@@ -32,7 +32,8 @@ mod frontend;
+ pub mod keyassignment;
+ mod keys;
+ pub mod lua;
+-pub mod meta;
++pub mod message;
++mod meta;
+ mod scheme_data;
+ mod serial;
+ mod ssh;
+diff --git a/config/src/lua.rs b/config/src/lua.rs
+index 4f0319467..54a4cc2ca 100644
+--- a/config/src/lua.rs
++++ b/config/src/lua.rs
+@@ -376,6 +376,8 @@ end
+         // those values since wezterm was started
+         get_or_create_module(&lua, "os")?.set("getenv", lua.create_function(getenv)?)?;
+ 
++        register_message_module(&lua)?;
++
+         package
+             .set("path", path_array.join(";"))
+             .context("assign package.path")?;
+@@ -411,6 +413,41 @@ fn shell_split<'lua>(_: &'lua Lua, line: String) -> mlua::Result<Vec<String>> {
+     })
+ }
+ 
++/// Register the `wezterm.message` submodule.
++///
++/// * `wezterm.message.send(object)` — JSON-encode an arbitrary Lua object and
++///   broadcast it to every client connected to the vnix message channel.
++/// * `wezterm.message.address()` — the `host:port` the channel server is
++///   bound to, used to tell clients where to connect.
++///
++/// Messages received on the channel are delivered to
++/// `wezterm.on("vnix:message", function(payload) ... end)` listeners with the
++/// payload already decoded into a Lua object.
++fn register_message_module<'lua>(lua: &'lua Lua) -> anyhow::Result<()> {
++    let message_mod = get_or_create_sub_module(lua, "message")?;
++
++    message_mod.set(
++        "send",
++        lua.create_function(|lua, payload: mlua::Value| {
++            let mut visited = std::collections::HashSet::new();
++            let json = crate::message::lua_value_to_json(lua, payload, &mut visited)?;
++            crate::message::send_json(json);
++            Ok(())
++        })?,
++    )?;
++
++    message_mod.set(
++        "address",
++        lua.create_function(|_, ()| {
++            crate::message::address().ok_or_else(|| {
++                mlua::Error::external("vnix message server failed to start".to_string())
++            })
++        })?,
++    )?;
++
++    Ok(())
++}
++
+ fn shell_join_args<'lua>(_: &'lua Lua, args: Vec<String>) -> mlua::Result<String> {
+     Ok(shlex::try_join(args.iter().map(|arg| arg.as_ref())).map_err(mlua::Error::external)?)
+ }
+diff --git a/config/src/message.rs b/config/src/message.rs
+new file mode 100644
+index 000000000..7e7b36973
+--- /dev/null
++++ b/config/src/message.rs
+@@ -0,0 +1,338 @@
++//! JSON message channel over TCP.
++//!
++//! WezTerm hosts a small TCP server that speaks newline-delimited JSON. It
++//! binds an unprivileged free port (7001-7999, falling back to an
++//! OS-assigned ephemeral port when the range is exhausted); the chosen port
++//! is exposed to Lua via [`address`].
++//!
++//! Lua-facing API, registered in `make_lua_context`:
++//!
++//! * `wezterm.message.send(object)` — serialize an arbitrary Lua object as
++//!   JSON and broadcast it to every connected client.
++//! * `wezterm.message.address()` — the `host:port` the server is bound to, so
++//!   that clients (e.g. nvim) know where to connect.
++//!
++//! Messages received from a client are deserialized into Lua values and
++//! dispatched to the `wezterm.on(EVENT_NAME, function(payload) ... end)`
++//! listeners on the main-thread Lua state.
++
++use anyhow::Context;
++use mlua::{Lua, Value as LuaValue};
++use serde_json::Value as JsonValue;
++use std::collections::HashSet;
++use std::io::{BufRead, BufReader, Write};
++use std::net::{TcpListener, TcpStream};
++use std::sync::OnceLock;
++use std::sync::{Mutex, mpsc as smpsc};
++use std::thread;
++
++/// Name of the Lua event emitted for every message received on the channel.
++const EVENT_NAME: &str = "vnix:message";
++
++/// The channel listener picks a free unprivileged port so multiple users or
++/// instances can share one host without colliding: the first free port in
++/// the range wins and anything already bound is skipped. When every port is
++/// taken the listener falls back to an OS-assigned ephemeral port. The
++/// address actually bound is exposed to Lua via [`address`] and published
++/// (by the vnix Lua config) so the nvim client can dial in on it. The port
++/// can be pinned with the `VNIX_MESSAGE_ADDR` env var (a `host:port` socket
++/// address), which both the server and the client honor.
++const PORT_RANGE: std::ops::RangeInclusive<u16> = 7001..=7999;
++
++static ADDR: OnceLock<Mutex<Option<String>>> = OnceLock::new();
++static OUTPUTS: OnceLock<Mutex<Vec<smpsc::Sender<String>>>> = OnceLock::new();
++static STARTED: OnceLock<()> = OnceLock::new();
++
++/// Bind the channel listener. An explicit `$VNIX_MESSAGE_ADDR` is honored
++/// verbatim; otherwise the free range is scanned before giving up on an
++/// ephemeral port.
++fn bind() -> Option<TcpListener> {
++    if let Some(addr) = std::env::var("VNIX_MESSAGE_ADDR")
++        .ok()
++        .and_then(|value| value.parse::<std::net::SocketAddr>().ok())
++    {
++        return TcpListener::bind(addr).ok();
++    }
++
++    for port in PORT_RANGE {
++        if let Ok(listener) = TcpListener::bind(("127.0.0.1", port)) {
++            return Some(listener);
++        }
++    }
++
++    TcpListener::bind(("127.0.0.1", 0)).ok()
++}
++
++/// Ensure the TCP server is running. Safe to call multiple times;
++/// the server is started at most once per process.
++pub fn ensure_started() {
++    STARTED.get_or_init(|| {
++        let Some(listener) = bind() else {
++            log::error!("vnix message server: failed to bind any port");
++            return;
++        };
++
++        let addr = match listener.local_addr() {
++            Ok(addr) => addr,
++            Err(err) => {
++                log::error!("vnix message server: failed to resolve address: {err:#}");
++                return;
++            }
++        };
++
++        ADDR.get_or_init(|| Mutex::new(None))
++            .lock()
++            .unwrap()
++            .replace(format!("127.0.0.1:{}", addr.port()));
++
++        thread::Builder::new()
++            .name("vnix-message-server".to_string())
++            .spawn(move || {
++                for stream in listener.incoming() {
++                    match stream {
++                        Ok(stream) => handle_client(stream),
++                        Err(err) => log::error!("vnix message server: accept failed: {err:#}"),
++                    }
++                }
++            })
++            .ok();
++    });
++}
++
++/// The `host:port` the server is bound to, if it is running.
++pub fn address() -> Option<String> {
++    ensure_started();
++    ADDR.get().and_then(|m| m.lock().ok()).and_then(|a| a.clone())
++}
++
++/// Broadcast a JSON value to all connected clients.
++pub fn send_json(json: JsonValue) {
++    ensure_started();
++    let line = json.to_string();
++    if let Some(outputs) = OUTPUTS.get() {
++        let mut outputs = outputs.lock().unwrap();
++        outputs.retain(|output| output.send(line.clone()).is_ok());
++    }
++}
++
++fn handle_client(stream: TcpStream) {
++    if stream.set_nodelay(true).is_ok() {}
++    let Ok(writer) = stream.try_clone() else {
++        return;
++    };
++
++    let (tx, rx) = smpsc::channel::<String>();
++    OUTPUTS.get_or_init(|| Mutex::new(Vec::new()))
++        .lock()
++        .unwrap()
++        .push(tx);
++
++    thread::Builder::new()
++        .name("vnix-message-writer".to_string())
++        .spawn(move || {
++            let mut writer = writer;
++            for line in rx {
++                if writer.write_all(line.as_bytes()).is_err() {
++                    break;
++                }
++                if writer.write_all(b"\n").is_err() {
++                    break;
++                }
++                if writer.flush().is_err() {
++                    break;
++                }
++            }
++            let _ = writer.shutdown(std::net::Shutdown::Both);
++        })
++        .ok();
++
++    thread::Builder::new()
++        .name("vnix-message-reader".to_string())
++        .spawn(move || {
++            let mut reader = BufReader::new(stream);
++            loop {
++                let mut line = String::new();
++                match reader.read_line(&mut line) {
++                    Ok(0) => break,
++                    Ok(_) => {
++                        let line = line.trim();
++                        if !line.is_empty() {
++                            emit(line);
++                        }
++                    }
++                    Err(_) => break,
++                }
++            }
++        })
++        .ok();
++}
++
++/// Dispatch a single received line onto the main-thread Lua state.
++///
++/// The Lua state lives on the main thread only, so this hops there via
++/// `spawn_into_main_thread` carrying just the raw JSON line (the future must
++/// be `Send`). Once on the main thread we grab the Lua state synchronously
++/// via `run_immediate_with_lua_config` and then `spawn_local` an async task:
++/// the spawn happens on the main thread, so the subsequent poll on the
++/// main-thread executor is legal (async_task rejects local tasks that are
++/// spawned on a different thread than the one polling them).
++///
++/// The task itself drives the handlers via `emit_event`, which uses
++/// `call_async`; that runs each handler as a coroutine, so handlers can use
++/// wezterm's async methods (e.g. `win:active_pane()`, which yields).
++fn emit(line: &str) {
++    if !promise::spawn::is_scheduler_configured() {
++        log::warn!("vnix message server: no main-thread scheduler available; dropping message");
++        return;
++    }
++
++    let line = line.to_string();
++    let future = async move {
++        crate::run_immediate_with_lua_config(|lua| {
++            let Some(lua) = lua else {
++                return Ok(());
++            };
++
++            // This spawn_local runs on the main thread; the task is polled
++            // by the main-thread executor, which matches its thread id.
++            let lua = lua.clone();
++            promise::spawn::spawn(async move {
++                let payload = match json_to_lua(&lua, &line) {
++                    Ok(payload) => payload,
++                    Err(err) => {
++                        log::warn!(
++                            "vnix message server: dropping unparseable message: {err:#}"
++                        );
++                        return;
++                    }
++                };
++
++                let args = match lua.pack_multi((payload,)) {
++                    Ok(args) => args,
++                    Err(err) => {
++                        log::warn!("vnix message server: failed to pack message: {err:#}");
++                        return;
++                    }
++                };
++
++                if let Err(err) = crate::lua::emit_event(&lua, (EVENT_NAME.to_string(), args)).await
++                {
++                    log::error!("while processing {EVENT_NAME} event: {err:#}");
++                }
++            })
++            .detach();
++
++            Ok(())
++        })
++    };
++
++    promise::spawn::spawn_into_main_thread(future).detach();
++}
++
++/// Convert a Lua value to its JSON representation.
++pub fn lua_value_to_json(
++    lua: &Lua,
++    value: LuaValue,
++    visited: &mut HashSet<usize>,
++) -> mlua::Result<JsonValue> {
++    match value {
++        LuaValue::Nil => Ok(JsonValue::Null),
++        LuaValue::Boolean(b) => Ok(JsonValue::Bool(b)),
++        LuaValue::Integer(i) => Ok(JsonValue::Number(i.into())),
++        LuaValue::Number(f) => Ok(JsonValue::Number(serde_json::Number::from_f64(f).unwrap_or(serde_json::Number::from(0)))),
++        LuaValue::String(s) => Ok(JsonValue::String(s.to_string_lossy().to_string())),
++        LuaValue::Table(table) => {
++            let ptr = table.to_pointer() as usize;
++            if !visited.insert(ptr) {
++                return Ok(JsonValue::Null);
++            }
++
++            let len = table.raw_len();
++            if len > 0 {
++                let mut arr = Vec::with_capacity(len);
++                for i in 1..=len {
++                    let key = i as i64;
++                    arr.push(lua_value_to_json(lua, table.get(key)?, visited)?);
++                }
++                Ok(JsonValue::Array(arr))
++            } else {
++                let mut obj = serde_json::Map::new();
++                for pair in table.pairs::<LuaValue, LuaValue>() {
++                    let (key, value) = pair?;
++                    let key = match key {
++                        LuaValue::String(s) => s.to_string_lossy().to_string(),
++                        LuaValue::Integer(i) => i.to_string(),
++                        other => {
++                            return Err(mlua::Error::external(format!(
++                                "cannot use {} value as a JSON object key",
++                                other.type_name()
++                            )))
++                        }
++                    };
++                    obj.insert(key, lua_value_to_json(lua, value, visited)?);
++                }
++                Ok(JsonValue::Object(obj))
++            }
++        }
++        LuaValue::UserData(ud) => {
++            // Match wezterm.json_encode parity: wezterm objects serialize
++            // through their `__wezterm_to_dynamic` metatable method.
++            if let Ok(metatable) = ud.get_metatable() {
++                if let Ok(to_dynamic) =
++                    metatable.get::<mlua::Function>("__wezterm_to_dynamic")
++                {
++                    let converted =
++                        to_dynamic.call::<LuaValue, LuaValue>(LuaValue::UserData(ud))?;
++                    return lua_value_to_json(lua, converted, visited);
++                }
++            }
++            Err(mlua::Error::external(
++                "cannot serialize userdata value to JSON".to_string(),
++            ))
++        }
++        LuaValue::LightUserData(ud) if ud.0.is_null() => Ok(JsonValue::Null),
++        LuaValue::LightUserData(_) => Err(mlua::Error::external(
++            "cannot serialize lightuserdata value to JSON".to_string(),
++        )),
++        other => Err(mlua::Error::external(format!(
++            "cannot serialize {} value to JSON",
++            other.type_name()
++        ))),
++    }
++}
++
++/// Deserialize a JSON line into a Lua value.
++fn json_to_lua<'lua>(lua: &'lua Lua, line: &str) -> anyhow::Result<LuaValue<'lua>> {
++    let json: JsonValue = serde_json::from_str(line)
++        .with_context(|| "failed to parse incoming vnix message")?;
++    Ok(json_to_lua_value(lua, &json)?)
++}
++
++fn json_to_lua_value<'lua>(lua: &'lua Lua, json: &JsonValue) -> mlua::Result<LuaValue<'lua>> {
++    match json {
++        JsonValue::Null => Ok(LuaValue::Nil),
++        JsonValue::Bool(b) => Ok(LuaValue::Boolean(*b)),
++        JsonValue::Number(n) => Ok(if let Some(i) = n.as_i64() {
++            LuaValue::Integer(i)
++        } else if let Some(f) = n.as_f64() {
++            LuaValue::Number(f)
++        } else {
++            LuaValue::Nil
++        }),
++        JsonValue::String(s) => Ok(LuaValue::String(lua.create_string(s.clone())?)),
++        JsonValue::Array(arr) => {
++            let table = lua.create_table()?;
++            for (i, value) in arr.iter().enumerate() {
++                table.set(i as i64 + 1, json_to_lua_value(lua, value)?)?;
++            }
++            Ok(LuaValue::Table(table))
++        }
++        JsonValue::Object(obj) => {
++            let table = lua.create_table()?;
++            for (key, value) in obj {
++                table.set(key.clone(), json_to_lua_value(lua, value)?)?;
++            }
++            Ok(LuaValue::Table(table))
++        }
++    }
++}
+\ No newline at end of file
+diff --git a/nix/vnix-update.sh b/nix/vnix-update.sh
+new file mode 100755
+index 000000000..cd282612f
+--- /dev/null
++++ b/nix/vnix-update.sh
+@@ -0,0 +1,92 @@
++#!/usr/bin/env bash
++set -euo pipefail
++
++# vnix-update [REF]
++#
++# Rebase the `vnix` branch onto a new upstream revision and regenerate the
++# vnix patch files in the arnos repository.
++#
++#   REF   upstream ref (commit/tag/branch) to rebase onto.
++#         Default: <remote>/main.
++#
++# The manual part is choosing REF (the "next interesting commit"); the rest
++# runs automatically: fetch, rebase, regenerate patches, update version.
++#
++# Env:
++#   ARNOS_REPO   path to the arnos nix-config checkout (default: $HOME/workspaces/arnos)
++
++repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
++arnos="${ARNOS_REPO:-$HOME/workspaces/arnos}"
++ref="${1:-}"
++
++cd "$repo"
++
++if [[ "$(git branch --show-current)" != "vnix" ]]; then
++  echo "error: please check out the \`vnix' branch first" >&2
++  exit 1
++fi
++
++if [[ -n "$(git status --porcelain)" ]]; then
++  echo "error: working tree is dirty; commit or stash your changes first" >&2
++  exit 1
++fi
++
++if git remote get-url upstream >/dev/null 2>&1; then
++  remote="upstream"
++else
++  remote="origin"
++fi
++
++git fetch "$remote" --tags
++
++if [[ -z "$ref" ]]; then
++  ref="$remote/main"
++fi
++
++old_base="$(git rev-parse vnix-base 2>/dev/null \
++  || git merge-base "$ref" vnix || true)"
++
++if [[ -z "$old_base" ]]; then
++  echo "error: cannot determine the current base of \`vnix'" >&2
++  echo "  tip: tag the current base with \`git tag vnix-base <rev>'" >&2
++  exit 1
++fi
++
++echo "> rebasing vnix onto $ref (base: $old_base)"
++if ! git rebase --onto "$ref" "$old_base" vnix >/dev/null; then
++  echo "error: rebase onto $ref had conflicts; resolve manually:" >&2
++  echo "  git add <resolved files> && git rebase --continue" >&2
++  exit 1
++fi
++
++git tag -f vnix-base "$(git rev-parse "$ref")"
++
++echo "> regenerating 0002-message-module.patch"
++git diff vnix-base..vnix -- config/ \
++  > "$arnos/apps/laps/vnix/wezterm/0002-message-module.patch"
++
++echo "> updating apps/laps/wezterm-vnix/wezterm-version.nix"
++ref_hash="$(git rev-parse "$ref")"
++ref_date="$(git show -s --format=%cs "$ref")"
++ref_desc="$ref"
++cat > "$arnos/apps/laps/wezterm-vnix/wezterm-version.nix" <<EOF
++{
++  # Informational record of the WezTerm pin used for wezterm-vnix.
++  #
++  # The authoritative pin is the flake input \`wezterm\` in ../flake.nix
++  # (locked in ../flake.lock). Updated by vnix-update; see apps/laps/vnix/README.md.
++  rev = "$ref_hash"; # $ref_date
++  version = "0-unstable-$ref_date";
++}
++EOF
++
++cat <<EOF
++
++done.
++
++Next steps (in $arnos):
++  git add apps/laps/vnix/wezterm/0002-message-module.patch apps/laps/wezterm-vnix/wezterm-version.nix
++  git commit -m "chore(vnix): regenerate wezterm patch against $ref_desc"
++  nix flake lock --update-input wezterm
++  nix build .#packages.x86_64-linux.wezterm-vnix
++EOF
+\ No newline at end of file

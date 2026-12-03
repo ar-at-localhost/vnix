@@ -1,0 +1,51 @@
+From 7b255ad495c5c68fb594dbe6115ff40a1669a805 Mon Sep 17 00:00:00 2001
+From: Ahmad Raza <pro.se.ahmad.raza.1@gmail.com>
+Date: Fri, 9 Oct 2026 17:17:29 +0500
+Subject: [PATCH] fix: remove laps reference
+
+---
+ nix/vnix-update.sh | 12 ++++++------
+ 1 file changed, 6 insertions(+), 6 deletions(-)
+
+diff --git a/nix/vnix-update.sh b/nix/vnix-update.sh
+index 89481f283..4a2af7899 100755
+--- a/nix/vnix-update.sh
++++ b/nix/vnix-update.sh
+@@ -63,18 +63,18 @@ git tag -f vnix-base "$(git rev-parse "$ref")"
+ 
+ echo "> regenerating 0002-message-module.patch"
+ git diff vnix-base..vnix -- config/ \
+-  > "$arnos/apps/laps/vnix/wezterm/0002-message-module.patch"
++  > "$arnos/apps/vnix/wezterm/0002-message-module.patch"
+ 
+-echo "> updating apps/laps/wezterm-vnix/wezterm-version.nix"
++echo "> updating apps/wezterm-vnix/wezterm-version.nix"
+ ref_hash="$(git rev-parse "$ref")"
+ ref_date="$(git show -s --format=%cs "$ref")"
+ ref_desc="$ref"
+-cat > "$arnos/apps/laps/wezterm-vnix/wezterm-version.nix" <<EOF
++cat > "$arnos/apps/wezterm-vnix/wezterm-version.nix" <<EOF
+ {
+   # Informational record of the WezTerm pin used for wezterm-vnix.
+   #
+   # The authoritative pin is the flake input \`wezterm\` in ../flake.nix
+-  # (locked in ../flake.lock). Updated by vnix-update; see apps/laps/vnix/README.md.
++  # (locked in ../flake.lock). Updated by vnix-update; see apps/vnix/README.md.
+   rev = "$ref_hash"; # $ref_date
+   version = "0-unstable-$ref_date";
+ }
+@@ -85,8 +85,8 @@ cat <<EOF
+ done.
+ 
+ Next steps (in $arnos):
+-  git add apps/laps/vnix/wezterm/0002-message-module.patch apps/laps/wezterm-vnix/wezterm-version.nix
++  git add apps/vnix/wezterm/0002-message-module.patch apps/wezterm-vnix/wezterm-version.nix
+   git commit -m "chore(vnix): regenerate wezterm patch against $ref_desc"
+   nix flake lock --update-input wezterm
+   nix build .#packages.x86_64-linux.wezterm-vnix
+-EOF
+\ No newline at end of file
++EOF
+-- 
+2.55.0
+
