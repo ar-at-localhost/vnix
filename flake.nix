@@ -87,6 +87,6 @@
       {pkgs, ...}: mkOutputs pkgs
     );
 
-    homeManagerModules.default = ./home-manager.nix;
+    homeModules.default = ./home-manager.nix;
   };
 }
