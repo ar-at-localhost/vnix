@@ -4,14 +4,19 @@
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs";
 
+
+    nixvim = {
+      url = "github:nix-community/nixvim";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     nv = {
       url = "github:ar-at-localhost/nv/experimental";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    nixvim = {
-      url = "github:nix-community/nixvim";
-      inputs.nixpkgs.follows = "nixpkgs";
+    wezterm = {
+      url = "github:wezterm/wezterm/8066067decde29497e482f49e8cbf831b72e2f1a?dir=nix";
     };
   };
 

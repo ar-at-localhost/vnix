@@ -1,9 +1,9 @@
 {
-  lib,
   config,
-  system,
-  pkgs,
   inputs,
+  lib,
+  pkgs,
+  system,
   ...
 }: let
   vc = config.programs.vnix;
