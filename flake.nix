@@ -4,7 +4,6 @@
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs";
 
-
     nixvim = {
       url = "github:nix-community/nixvim";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -48,7 +47,17 @@
     };
   in {
     checks = forEachSupportedSystem (
-      {pkgs, ...}: mkOutputs pkgs
+      {
+        pkgs,
+        system,
+        ...
+      }:
+        (mkOutputs pkgs)
+        // {
+          home-manager = import ./tests/home-manager.nix {
+            inherit pkgs inputs system;
+          };
+        }
     );
 
     formatter = forEachSupportedSystem (
