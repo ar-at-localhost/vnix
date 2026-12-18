@@ -72,7 +72,7 @@
       }
     );
 
-    overlays.default = final: prev: (let
+    overlays.default = _: prev: (let
       outputs = mkOutputs prev;
     in {
       inherit (outputs) yalms;

@@ -1,4 +1,4 @@
-{...}: {
+_: {
   programs.vnix = {
     enable = true;
     dev = {

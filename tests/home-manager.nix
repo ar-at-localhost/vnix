@@ -12,20 +12,22 @@
       modules = [
         hmModule
         ({lib, ...}: {
-          options.home.file = lib.mkOption {
-            type = lib.types.attrsOf lib.types.anything;
-            default = {};
-            description = "Stub for home-manager home.file";
-          };
-          options.home.packages = lib.mkOption {
-            type = lib.types.listOf lib.types.anything;
-            default = [];
-            description = "Stub for home-manager home.packages";
-          };
-          options.nmt.script = lib.mkOption {
-            type = lib.types.str;
-            default = "";
-            description = "Test assertions (nmt-style script).";
+          options = {
+            home.file = lib.mkOption {
+              type = lib.types.attrsOf lib.types.anything;
+              default = {};
+              description = "Stub for home-manager home.file";
+            };
+            home.packages = lib.mkOption {
+              type = lib.types.listOf lib.types.anything;
+              default = [];
+              description = "Stub for home-manager home.packages";
+            };
+            nmt.script = lib.mkOption {
+              type = lib.types.str;
+              default = "";
+              description = "Test assertions (nmt-style script).";
+            };
           };
         })
         testModule
