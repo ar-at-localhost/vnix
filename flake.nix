@@ -2,7 +2,12 @@
   description = "Vnix - Vimified & Nixified Wezterm";
 
   inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs";
+    nixpkgs.url = "github:nixos/nixpkgs?rev=4f372415b1b75439a98891628f33bcd9a33c6c06";
+
+    home-manager = {
+      url = "github:nix-community/home-manager";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
 
     nixvim = {
       url = "github:nix-community/nixvim";
@@ -53,11 +58,9 @@
         ...
       }:
         (mkOutputs pkgs)
-        // {
-          home-manager = import ./tests/home-manager.nix {
-            inherit pkgs inputs system;
-          };
-        }
+        // (import ./tests {
+          inherit pkgs inputs self system;
+        })
     );
 
     formatter = forEachSupportedSystem (

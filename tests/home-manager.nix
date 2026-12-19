@@ -2,6 +2,7 @@
   pkgs,
   inputs,
   system,
+  ...
 }: let
   inherit (pkgs) lib;
   hmModule = ../home-manager.nix;
