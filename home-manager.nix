@@ -249,7 +249,6 @@ in {
             vnixDesktop
             (import ./pkg.nix {
               inherit inputs pkgs system;
-              wezterm = inputs.wezterm.packages.${system}.default;
               inherit (vc.pluginConfig) vnix_dir nvim-extra-config org;
             })
           ]
@@ -259,7 +258,6 @@ in {
               inherit (inputs) nixvim;
               inherit (vc.dev) org sourceDir;
               inherit (vc.pluginConfig) nvim-extra-config;
-              wezterm = inputs.wezterm.packages.${system}.default;
             })
           ];
       };

@@ -45,9 +45,9 @@
           }
       );
 
-    mkOutputs = pkgs: {
+    mkOutputs = pkgs: system: {
       vnix = pkgs.callPackage ./pkg.nix {
-        inherit inputs;
+        inherit inputs system;
       };
     };
   in {
@@ -57,7 +57,7 @@
         system,
         ...
       }:
-        (mkOutputs pkgs)
+        (mkOutputs pkgs system)
         // (import ./tests {
           inherit pkgs inputs self system;
         })
@@ -76,7 +76,7 @@
     );
 
     overlays.default = _: prev: (let
-      outputs = mkOutputs prev;
+      outputs = mkOutputs prev prev.system;
     in {
       inherit (outputs) yalms;
       vimPlugins =
@@ -87,9 +87,23 @@
     });
 
     packages = forEachSupportedSystem (
-      {pkgs, ...}: mkOutputs pkgs
+      {
+        pkgs,
+        system,
+        ...
+      }:
+        mkOutputs pkgs system
     );
 
-    homeModules.vnix = ./home-manager.nix;
+    homeModules.vnix = {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
+      import ./home-manager.nix {
+        inherit config lib pkgs inputs;
+        system = pkgs.stdenv.hostPlatform.system;
+      };
   };
 }
