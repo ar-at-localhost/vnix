@@ -1,5 +1,8 @@
 local M = {
-	vnix_token = "___vnix___",
+	app_id = {
+		vnix = "_vnix_",
+		dnix = "_dnix_",
+	},
 }
 
 function M.obj_to_tbl(obj)

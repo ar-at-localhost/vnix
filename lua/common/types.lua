@@ -1,5 +1,5 @@
 ---@class VNixCommon
----@field vnix_token string
+---@field app_id table<'vnix' | 'dnix', string>
 ---@field attempt_create_file function(path: string) Attempts to create a new file at the given path.
 ---@field write_json fun(path: string, tbl: table): string Write Lua table as JSON to file.
 ---@field read_json fun(path: string): unknown Read Lua table from JSON file.

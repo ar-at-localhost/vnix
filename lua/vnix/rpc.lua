@@ -47,7 +47,7 @@ function M.dispatch(win, pane, type, data, opts, cb)
 	if not action_data.background then
 		win:perform_action(
 			act.SwitchToWorkspace({
-				name = vnix.id,
+				name = vnix.workspace,
 			}),
 			pane
 		)

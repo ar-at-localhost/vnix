@@ -42,7 +42,7 @@ function M._notify()
 		return
 	end
 
-	local gui_win = mux.resolve_gui_window(vnix.id)
+	local gui_win = mux.resolve_gui_window(vnix.workspace)
 	local pane_state = nil
 
 	--- Lookup last known pane and switch to it
