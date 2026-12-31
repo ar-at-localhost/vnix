@@ -7,7 +7,11 @@
   org ? {},
   pkgs,
   system,
-  wezterm,
+  /*
+  Optional override for the WezTerm package. Defaults to the pin from
+  this flake's `wezterm` input so consumers never need to supply it.
+  */
+  weztermPackage ? inputs.wezterm.packages.${system}.default,
   ...
 }: let
   constants = import ./constants.nix;
@@ -41,7 +45,7 @@
     pkgs.lib.optionalString isDev
     "${sourceDir}/apps/orgnomics/lua/?.lua;${sourceDir}/apps/orgnomics/lua/?/init.lua;";
 
-  wezterm-vnix = import ./wezterm/package.nix {weztermPackage = wezterm;};
+  wezterm-vnix = import ./wezterm/package.nix {inherit weztermPackage;};
   weztermBin = "${wezterm-vnix}/bin";
   weztermExec = pkgs.writeShellScriptBin name ''
     export WEZTERM_CONFIG_FILE="${vnixHome}/wezterm.lua"
