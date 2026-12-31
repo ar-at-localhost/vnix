@@ -10,12 +10,15 @@
   wezterm,
   ...
 }: let
+  constants = import ./constants.nix;
   isDev = sourceDir != null;
 
   name =
     if isDev
     then "dnix"
     else "vnix";
+
+  app_id = constants.app_id.${name};
 
   vnixHome =
     if isDev
@@ -46,7 +49,7 @@
     export VNIX_DIR="${vnixHome}"
     mkdir -p $VNIX_SOCK_DIR
     rm -f ${vnixHome}/runtime.json ${vnixHome}/req.json ${vnixHome}/message.addr
-    ${weztermBin}/wezterm start --workspace ${name} --always-new-process -- \
+    ${weztermBin}/wezterm start --workspace ${app_id} --always-new-process -- \
       ${pkgs.zsh}/bin/zsh -lc "while true; do cd $VNIX_DIR && ${name}-nvim --listen $VNIX_SOCK_DIR/vnix.sock +'Vnix setup'; done"
   '';
 in

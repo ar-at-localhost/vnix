@@ -1,5 +1,4 @@
 local wezterm = require("wezterm") ---@type Wezterm
-local common = require("common")
 local state = require("vnix.state")
 local events = require("vnix.events")
 local vnix = wezterm.GLOBAL.vnix ---@type VnixGlobal
@@ -203,7 +202,7 @@ wezterm.on(
 
 		pcall(function()
 			local active_workspace = win:active_workspace()
-			ui_mode = active_workspace == common.vnix_token or active_workspace == vnix.id
+			ui_mode = active_workspace == vnix.workspace
 
 			-- A live notif has top priority: its message replaces the left
 			-- status and its actions replace the right status.

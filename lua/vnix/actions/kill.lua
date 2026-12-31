@@ -112,7 +112,7 @@ function M.kill_workspace(win, pane, workspace, workspace_idx)
 		end
 	end
 
-	-- keep __vnix__ workspace
+	-- keep at least one workspace
 	local MIN_WORKSPACES = 1
 	local workspaces = state:get_workspaces()
 

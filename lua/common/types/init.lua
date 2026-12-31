@@ -39,6 +39,7 @@
 --------------------------------------------------------------------------------
 ---@class VnixGlobal
 ---@field id? 'dnix' | 'vnix'
+---@field workspace string
 ---@field vnix_dir? string
 ---@field is_ready? boolean
 ---@field user_id number Home directory of the user
