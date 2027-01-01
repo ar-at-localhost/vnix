@@ -5,5 +5,6 @@ args: let
     // {
       inherit lib;
     };
-in
-  import ./home-manager.nix args'
+in {
+  home-manager = import ./home-manager.nix args';
+}
