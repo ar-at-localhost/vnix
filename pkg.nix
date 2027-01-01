@@ -1,4 +1,5 @@
 {
+  extraNixvimModules ? [],
   inputs,
   /*
   Path to dev repo directory
@@ -32,6 +33,7 @@
   vnix-nvim = import ./nixvim.nix {
     inherit inputs system pkgs name org sourceDir;
     inherit (pkgs) lib;
+    extraModules = extraNixvimModules;
   };
 
   inherit ((import ./version.nix)) version;
