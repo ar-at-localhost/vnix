@@ -26,6 +26,23 @@
   vnixLib = import ./lib.nix {inherit lib;};
   inherit (vnixLib) mkOrgType mkSpecOption resolveDomain;
 
+  extraNixvimConfig = lib.mkOption {
+    default = {};
+
+    description = ''
+      Additional Nixvim configuration.
+
+      Must be a valid Nixvim module.
+    '';
+
+    type = lib.types.anything;
+    example = lib.literalExpression ''
+      {lib, ...}: {
+        colorscheme = lib.mkForce "default";
+      }
+    '';
+  };
+
   org = lib.mkOption {
     description = "Org mode configuration";
     type = mkOrgType {};
@@ -89,6 +106,7 @@
   '';
 in {
   options.programs.vnix = {
+    inherit extraNixvimConfig;
     enable = lib.mkEnableOption "Vnix terminal multiplexer";
 
     dev = lib.mkOption {
@@ -97,7 +115,7 @@ in {
 
       type = lib.types.submodule {
         options = {
-          inherit org;
+          inherit org extraNixvimConfig;
           enable = lib.mkEnableOption "Enable vnix development setup";
 
           sourceDir = lib.mkOption {
@@ -120,23 +138,6 @@ in {
       type = lib.types.nullOr lib.types.str;
       default = null;
       description = "Extra Lua configuration after vnix plugin";
-    };
-
-    extraNixvimConfig = lib.mkOption {
-      default = {};
-
-      description = ''
-        Additional Nixvim configuration.
-
-        Must be a valid Nixvim module.
-      '';
-
-      type = lib.types.anything;
-      example = lib.literalExpression ''
-        {lib, ...}: {
-          colorscheme = lib.mkForce "default";
-        }
-      '';
     };
 
     pluginConfig = lib.mkOption {
@@ -265,7 +266,7 @@ in {
               inherit inputs pkgs system;
               inherit (inputs) nixvim;
               inherit (vc.dev) org sourceDir;
-              extraNixvimModules = [vc.extraNixvimConfig];
+              extraNixvimModules = [vc.dev.extraNixvimConfig];
             })
           ];
       };

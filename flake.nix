@@ -46,6 +46,11 @@
       );
 
     mkOutputs = pkgs: system: {
+      dnix = pkgs.callPackage ./pkg.nix {
+        inherit inputs system;
+        sourceDir = builtins.getEnv "CWD";
+      };
+
       vnix = pkgs.callPackage ./pkg.nix {
         inherit inputs system;
       };

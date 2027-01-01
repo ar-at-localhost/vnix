@@ -60,41 +60,20 @@ in
               };
           };
         };
-      in
-        {
-          orgnomics = orgnomicsOpts;
+      in {
+        orgnomics = orgnomicsOpts;
 
-          snacks.settings = {
-            dashboard = {
-              enable = lib.mkForce false;
-              sections = {
-                section = "header";
-              };
-            };
-
-            util.enable = true;
-          };
-        }
-        // (lib.optionalAttrs dev {
-          ldx.settings = {
-            plugins = let
-              mkPath = name:
-                # lua
-                ''
-                  (function ()
-                    return vim.fn.expand("${sourceDir}/apps/${name}")
-                  end)
-                '';
-            in {
-              orgnomics = {
-                path.__raw = mkPath "orgnomics";
-                opts = orgnomicsOpts;
-              };
-
-              tw.path.__raw = mkPath "tw";
+        snacks.settings = {
+          dashboard = {
+            enable = lib.mkForce false;
+            sections = {
+              section = "header";
             };
           };
-        });
+
+          util.enable = true;
+        };
+      };
 
       keymaps = [
         {

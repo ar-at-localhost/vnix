@@ -37,15 +37,7 @@
   };
 
   inherit ((import ./version.nix)) version;
-
-  yalms =
-    if isDev
-    then "${sourceDir}/apps/yalms"
-    else pkgs.vimPlugins.yalms;
-
-  devPluginLuaPath =
-    pkgs.lib.optionalString isDev
-    "${sourceDir}/apps/orgnomics/lua/?.lua;${sourceDir}/apps/orgnomics/lua/?/init.lua;";
+  yalms = pkgs.vimPlugins.yalms;
 
   wezterm-vnix = import ./wezterm/package.nix {inherit weztermPackage;};
   weztermBin = "${wezterm-vnix}/bin";
@@ -78,14 +70,14 @@ in
       $out/bin/${name}-nvim \
       --prefix LUA_PATH ";" ${
         if isDev
-        then ''"${devPluginLuaPath}${sourceDir}/apps/vnix/lua/?.lua;${sourceDir}/apps/vnix/lua/?/init.lua;"''
+        then ''"${sourceDir}/lua/?.lua;${sourceDir}/lua/?/init.lua;"''
         else ''"$out/lua/?.lua;$out/lua/?/init.lua;"''
       }
 
       makeWrapper ${weztermExec}/bin/${name} $out/bin/${name} \
       --prefix LUA_PATH ";" ${
         if isDev
-        then ''"${devPluginLuaPath}${sourceDir}/apps/vnix/lua/?.lua;${sourceDir}/apps/vnix/lua/?/init.lua;${yalms}/lua/?.lua;${yalms}/lua/init.lua;${yalms}/lua/?/?.lua;"''
+        then ''"${sourceDir}/lua/?.lua;${sourceDir}/lua/?/init.lua;${yalms}/lua/?.lua;${yalms}/lua/init.lua;${yalms}/lua/?/?.lua;"''
         else ''"$out/lua/?.lua;$out/lua/?/init.lua;${yalms}/lua/?.lua;${yalms}/lua/init.lua;${yalms}/lua/?/?.lua;" ''
       } ${
         if isDev
