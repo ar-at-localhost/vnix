@@ -6,4 +6,4 @@ args: let
       inherit lib;
     };
 in
-  (import ./home-manager.nix args') // (import ./e2e.nix args')
+  import ./home-manager.nix args'
