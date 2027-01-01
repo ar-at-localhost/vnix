@@ -122,6 +122,23 @@ in {
       description = "Extra Lua configuration after vnix plugin";
     };
 
+    extraNixvimConfig = lib.mkOption {
+      default = {};
+
+      description = ''
+        Additional Nixvim configuration.
+
+        Must be a valid Nixvim module.
+      '';
+
+      type = lib.types.anything;
+      example = lib.literalExpression ''
+        {lib, ...}: {
+          colorscheme = lib.mkForce "default";
+        }
+      '';
+    };
+
     pluginConfig = lib.mkOption {
       type = lib.types.submodule {
         options = {
@@ -249,7 +266,8 @@ in {
             vnixDesktop
             (import ./pkg.nix {
               inherit inputs pkgs system;
-              inherit (vc.pluginConfig) vnix_dir nvim-extra-config org;
+              inherit (vc.pluginConfig) vnix_dir org;
+              extraNixvimModules = [vc.extraNixvimConfig];
             })
           ]
           ++ lib.optionals vc.dev.enable [
@@ -257,7 +275,7 @@ in {
               inherit inputs pkgs system;
               inherit (inputs) nixvim;
               inherit (vc.dev) org sourceDir;
-              inherit (vc.pluginConfig) nvim-extra-config;
+              extraNixvimModules = [vc.extraNixvimConfig vc.pluginConfig.nvim-extra-config];
             })
           ];
       };
