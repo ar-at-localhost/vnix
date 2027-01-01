@@ -192,16 +192,6 @@ in {
             description = "Catppuccin color scheme flavor used by the WezTerm config";
           };
 
-          nvim-extra-config =
-            lib.mkOption {
-              description = "
-          Extra configuration for Nvim (Nixvim attrset)
-          This will be merged to nixvim configuration used by Vnix.
-        ";
-              type = lib.types.anything;
-              default = {};
-            };
-
           specs = mkSpecOption {};
         };
       };
@@ -275,7 +265,7 @@ in {
               inherit inputs pkgs system;
               inherit (inputs) nixvim;
               inherit (vc.dev) org sourceDir;
-              extraNixvimModules = [vc.extraNixvimConfig vc.pluginConfig.nvim-extra-config];
+              extraNixvimModules = [vc.extraNixvimConfig];
             })
           ];
       };
